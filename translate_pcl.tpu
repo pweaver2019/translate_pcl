@@ -1,0 +1,357 @@
+!   This procedure copies the current buffer and replaces all PCL code
+!   (we hope) with human readable descriptions.
+!
+!   29-SEP-2004  Peter Weaver
+!   04-FEB-2011  Peter Weaver - Added Primary Symbol Set                                                                            
+!
+
+PROCEDURE  translate_controls  (char_range)
+     LOCAL
+         replace_text;
+!
+!  The  range  *must*  be  a  single  character  long
+!
+     IF  LENGTH  (char_range)  <>  1
+     THEN RETURN  0;
+     ENDIF;
+!
+!
+!     IF char_range = "@"
+!   THEN
+!      Select_start = SELECT(NONE);
+!      MOVE_HORIZONTAL (3);
+!      isPJL = SELECT_RANGE;
+!      IF isPJL = "PJL"
+!         THEN
+!
+     ERASE  (char_range);
+ 
+!
+!    Loop until we see a termination character or a single chracter sequence
+!
+     done_this_sequence := 0;
+ 
+     loop
+        EXITIF done_this_sequence = 1;
+        parse_sequence ;
+     endloop;
+ 
+     RETURN  1;
+ 
+ENDPROCEDURE;
+ 
+PROCEDURE parse_sequence
+ 
+     Parameterized_character := CURRENT_CHARACTER;
+     ERASE_CHARACTER (1);
+ 
+     CASE Parameterized_character
+        ["E"]: ! <ESC>E
+           COPY_TEXT ("{Printer Reset}");
+           done_this_sequence := 1;
+        ["="]: ! <ESC>=
+           COPY_TEXT ("{Half Line Feed}");
+           done_this_sequence := 1;
+        ["9"]: ! <ESC>9
+           COPY_TEXT ("{Clear Horizontal Margins}");
+           done_this_sequence := 1;
+        ["P"]: ! <ESC>P
+           COPY_TEXT ("{Device Control Sequence}");
+           done_this_sequence := 1;
+        ["]"]: ! <ESC>]
+           COPY_TEXT ("{VMS Queue Manager Command}");
+           done_this_sequence := 1;
+        ["\"]: ! <ESC>\
+           COPY_TEXT ("{String Terminator}");
+           done_this_sequence := 1;
+
+        ["(",")"]: ! <ESC>(?#?
+           get_parameterized_escape_sequences;
+           get_termination_character;
+           CASE group_character
+              ["I"]: ! <ESC>(i#?
+                 CASE termination_character
+                    ["D","d"]: ! <ESC>(ID
+                       COPY_TEXT ('{Symbol Set}');
+                 ENDCASE;
+              ["s"]: ! <ESC>(s#?
+                 CASE termination_character
+                    ["P","p"]: ! <ESC>(s#P
+                       COPY_TEXT ('{Spacing is: ' + value_string + '}');
+                    ["H","h"]: ! <ESC>(s#H
+                       COPY_TEXT ('{Pitch is: ' + value_string + '}');
+                    ["V","v"]: ! <ESC>(s#V
+                       COPY_TEXT ('{Height is: ' + value_string + '}');
+                    ["S","s"]: ! <ESC>(s#S
+                       COPY_TEXT ('{Style is: ' + value_string + '}');
+                    ["B","b"]: ! <ESC>(s#B
+                       COPY_TEXT ('{Stroke Weight is: ' + value_string + '}');
+                    ["T","t"]: ! <ESC>(s#T
+                       COPY_TEXT ('{Typeface is: ' + value_string + '}');
+
+           ! If the end is W then if start is ) then Font
+           ! If the end is W then if start is ( then character
+           ! otherwise ( and ) are the same
+                  ENDCASE;
+ 
+              [OTHERWISE]:
+                CASE termination_character
+                ["U"]: ! <ESC>(#U
+                        IF value_string = "0"
+                                THEN
+                                        value_string := "";
+                                ENDIF;
+                        COPY_TEXT ('{Primary Symbol Set is ' + group_character + value_string + '}');
+                [OTHERWISE]:
+                        COPY_TEXT ('{**Unknown: ' + group_character + value_string + termination_character + '}');
+                ENDCASE;
+           ENDCASE;
+        ["%"]: ! <ESC>%?#?
+           get_parameterized_escape_sequences;
+        ["&"]: ! <ESC>&?#?
+           get_parameterized_escape_sequences;
+           get_termination_character;
+           CASE group_character
+              ["l"]: ! <ESC>&l#?
+                 CASE termination_character
+                    ["X","x"]: ! <ESC>&l#X
+                       COPY_TEXT ('{Print ' + value_string + ' copies}');
+                    ["S","s"]: ! <ESC>&l#S
+                       CASE value_string
+                          ["0"]: ! <ESC>&l0S
+                             COPY_TEXT ('{Simplex}');
+                          ["1"]: ! <ESC>&l1S
+                             COPY_TEXT ('{Duplex, Long-Edge Binding}');
+                          ["2"]: ! <ESC>&l2S
+                             COPY_TEXT ('{Duplex, Short-Edge Binding}');
+                          [OTHERWISE]:
+                             COPY_TEXT ('{**Unknown Duplex: ' + value_string + '}');
+                       ENDCASE;
+                    ["U","u"]: ! <ESC>&l#U
+                       COPY_TEXT ('{Long-edge Offset Registration: ' +value_string + '}');
+                    ["Z","z"]: ! <ESC>&l#Z
+                       COPY_TEXT ('{Short-edge Offset Registration: ' +value_string + '}');
+                    ["T","t"]: ! <ESC>&l#T
+                       COPY_TEXT ('{Job Separation: ' +value_string + '}');
+                    ["G","g"]: ! <ESC>&l#G
+                       COPY_TEXT ('{Output Bin: ' +value_string + '}');
+                    ["A","a"]: ! <ESC>&l#A
+                       COPY_TEXT ('{Page Size: ' +value_string + '}');
+                    ["H","h"]: ! <ESC>&l#H
+                       COPY_TEXT ('{Paper (Media) Source: ' +value_string + '}');
+                    ["P","p"]: ! <ESC>&l#P
+                       COPY_TEXT ('{Page Length (Obsolete): ' +value_string + '}');
+                    ["O","o"]: ! <ESC>&l#O
+                       COPY_TEXT ('{Orientation: ' +value_string + '}');
+                    ["E","e"]: ! <ESC>&l#E
+                       COPY_TEXT ('{Top Margin: ' +value_string + '}');
+                    ["F","f"]: ! <ESC>&l#F
+                       COPY_TEXT ('{Text Length: ' +value_string + '}');
+                    ["L","l"]: ! <ESC>&l#L
+                       COPY_TEXT ('{Perforation Skip: ' +value_string + '}');
+                    ["C","c"]: ! <ESC>&l#C
+                       COPY_TEXT ('{Vertical Motion Index: ' +value_string + '}');
+                    ["D","d"]: ! <ESC>&l#D
+                       COPY_TEXT ('{Line Spacing: ' +value_string + '}');
+      
+                    [OTHERWISE]:
+                       COPY_TEXT ('{**Unknown: ' + group_character + value_string + termination_character + '}');
+                 ENDCASE;
+ 
+              ["u"]: ! <ESC>&u#?
+                 CASE termination_character
+                    ["D","d"]: ! <ESC>&u#D
+                       COPY_TEXT ('{Unit of Measure: ' +value_string + '}');
+                    [OTHERWISE]:
+                       COPY_TEXT ('{**Unknown: ' + group_character + value_string + termination_character + '}');
+                 ENDCASE;
+
+               ["a"]: ! <ESC>&a#?
+                 CASE termination_character
+                    ["G","g"]: ! <ESC>&a#G
+                       COPY_TEXT ('{Duplex Page Side Selection: ' +value_string + '}');
+                    ["P","p"]: ! <ESC>&a#P
+                       COPY_TEXT ('{Print Direction: ' +value_string + '}');
+                    ["L","l"]: ! <ESC>&a#L
+                       COPY_TEXT ('{Left Margin: ' +value_string + '}');
+                    ["M","m"]: ! <ESC>&a#M
+                       COPY_TEXT ('{Right Margin: ' +value_string + '}');
+                    ["C","c"]: ! <ESC>&a#C
+                       COPY_TEXT ('{Horizontal Cursor Positioning: ' +value_string + ' Columns}');
+                    ["H","h"]: ! <ESC>&a#H
+                       COPY_TEXT ('{Horizontal Cursor Positioning: ' +value_string + ' Decipoints}');
+                    ["R","r"]: ! <ESC>&a#R
+                       COPY_TEXT ('{Vertical Cursor Positioning: ' +value_string + ' Rows}');
+                    ["V","v"]: ! <ESC>&a#V
+                       COPY_TEXT ('{Vertical Cursor Positioning: ' +value_string + ' Decipoints}');
+                    [OTHERWISE]:
+                       COPY_TEXT ('{**Unknown: ' + group_character + value_string + termination_character + '}');
+                 ENDCASE;
+ 
+       ["c"]: ! <ESC>&c#?
+          CASE termination_character
+              ["T","t"]: ! <ESC>&c#T
+                COPY_TEXT ('{Character Text Direction: ' +value_string + '}');
+              [OTHERWISE]:
+                 COPY_TEXT ('{**Unknown: ' + group_character + value_string + termination_character + '}');
+          ENDCASE;
+ 
+       ["t"]: ! <ESC>&t#?
+          CASE termination_character
+              ["P","p"]: ! <ESC>&t#P
+                 COPY_TEXT ('{Text Parsing Method: ' +value_string + '}');
+              [OTHERWISE]:
+                 COPY_TEXT ('{**Unknown: ' + group_character + value_string + termination_character + '}');
+          ENDCASE;
+ 
+       ["k"]: ! <ESC>&k#?
+          CASE termination_character
+              ["H","h"]: ! <ESC>&k#H
+                 COPY_TEXT ('{Horizontal Motion Index: ' +value_string + '}');
+              ["G","g"]: ! <ESC>&k#H
+                 COPY_TEXT ('{Line Termination: ' +value_string + '}');
+              [OTHERWISE]:
+                 COPY_TEXT ('{**Unknown: ' + group_character + value_string + termination_character + '}');
+          ENDCASE;
+ 
+       ["f"]: ! <ESC>&f#?
+          CASE termination_character
+              ["S","s"]: ! <ESC>&f#S
+                 COPY_TEXT ('{Push/Pop Cursor Position: ' +value_string + '}');
+              [OTHERWISE]:
+                 COPY_TEXT ('{**Unknown: ' + group_character + value_string + termination_character + '}');
+          ENDCASE;
+       ENDCASE;
+     ["*"]: ! <ESC>*?#?
+         get_parameterized_escape_sequences;
+         get_termination_character;
+           CASE group_character
+              ["p"]: ! <ESC>*p#?
+                 CASE termination_character
+                    ["X","x"]: ! <ESC>*p#X
+                       COPY_TEXT ('{Units of measure ' +value_string + ' for Horizontal Motion Index:}');
+                    ["Y","y"]: ! <ESC>*p#Y
+                       COPY_TEXT ('{Units of measure ' +value_string + ' for Vertical Cursor Positioning:}');
+                    [OTHERWISE]:
+                       COPY_TEXT ('{**Unknown: ' + group_character + value_string + termination_character + '}');
+                 ENDCASE;
+           ENDCASE;
+ 
+     [OTHERWISE]:
+         COPY_TEXT ("{**Unknown Sequence**}");
+         done_this_sequence := 1;
+         RETURN;
+   ENDCASE;
+ 
+   SPLIT_LINE;
+ 
+     RETURN;
+ENDPROCEDURE;
+ 
+PROCEDURE get_parameterized_escape_sequences
+   group_character := CURRENT_CHARACTER;
+   ERASE_CHARACTER(1);
+   get_value;
+   termination_character := CURRENT_CHARACTER;
+   ERASE_CHARACTER(1);
+ENDPROCEDURE;
+ 
+PROCEDURE get_termination_character
+   IF (termination_character >= "@") and 
+      (termination_character <= "^")
+      THEN
+         done_this_sequence := 1;
+      ELSE
+         COPY_TEXT(Parameterized_character);
+         COPY_TEXT(group_character);
+         MOVE_HORIZONTAL (-2);
+         done_this_sequence := 0;
+      ENDIF;
+ENDPROCEDURE;
+ 
+PROCEDURE get_value
+ 
+   value_string := "";
+   IF CURRENT_CHARACTER = "-"
+      then
+         value_string := "-";
+         erase_character (1);
+      else
+      IF CURRENT_CHARACTER = "+"
+         then
+            value_string := "+";
+            erase_character (1);
+         ENDIF;
+   ENDIF;
+ 
+   LOOP
+   IF ((CURRENT_CHARACTER <= "9") and (CURRENT_CHARACTER >= "0")) or
+      (CURRENT_CHARACTER = ".")
+      THEN
+         value_string := value_string + current_character;
+         erase_character (1);
+      ELSE
+         EXITIF 1
+      ENDIF
+   ENDLOOP;
+ 
+   IF value_string = "" THEN value_string := "0" ENDIF ;
+ 
+   RETURN ;
+ 
+ENDPROCEDURE;
+ 
+!
+!  This  procedure  controls  the  outer  loop  search  for  the  special
+!  control  characters  that  we  want  to  view.
+!
+PROCEDURE  translate_pcl
+     CONSTANT
+!
+!   PCL commands start with ESC, PJL commands start with @.
+!
+         Special_Chars  := ASCII   (27) !  +  "@";
+     LOCAL
+         ctrl_char_pattern,
+         ctrl_char_range;
+!
+     source_buffer := current_buffer;
+!
+!  Create  the  translation  buffer  and  window,  if  necessary
+     IF  translate_buffer  =  TPU$K_UNSPECIFIED
+     THEN translate_buffer  :=  CREATE_BUFFER  ("translation");
+         SET  (NO_WRITE,  translate_buffer);
+     ENDIF;
+     IF  translate_window  =  TPU$K_UNSPECIFIED
+     THEN translate_window  :=  CREATE_WINDOW (1,  17,  ON);
+     ENDIF;
+!
+!  Make  a  copy  of  the  buffer  we  are  translating
+     ERASE  (translate_buffer);
+     POSITION  (translate_buffer);
+     COPY_TEXT  (source_buffer);
+ 
+     SET (EOB_TEXT, translate_buffer, "[END OF TRANSLATION]");
+!
+!  Search  for  any  control  characters  and  translate  them.   If  a  control  character
+!  is  not  found,  SEARCH_QUIETLY  will  return  a  0.
+     ctrl_char_pattern  :=  ANY (Special_Chars);
+     POSITION  (BEGINNING_OF  (translate_buffer));
+     LOOP ctrl_char_range  :=  SEARCH_QUIETLY  (ctrl_char_pattern,  FORWARD);
+         EXITIF  ctrl_char_range  =  0;
+         POSITION  (ctrl_char_range);
+         !
+         !  If  we  did  not  translate  the  character,  move  past  it
+         !
+         IF  NOT  translate_controls  (ctrl_char_range)
+         THEN MOVE_HORIZONTAL  (1);
+         ENDIF;
+     ENDLOOP;
+!
+!  Now  display  what  we  have  done
+     POSITION  (BEGINNING_OF  (translate_buffer));
+     MAP  (translate_window,  translate_buffer);
+ENDPROCEDURE;
+
+DEFINE_KEY ("translate_pcl;", CTRL_D_KEY, "CTRLD_KEY");
+
